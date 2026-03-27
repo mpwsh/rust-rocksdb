@@ -5,8 +5,8 @@ version = "0.24.0"
 edition = "2021"
 rust-version = "1.85.0"
 authors = [
-    "Tyler Neely <t@jujit.su>",
-    "David Greenberg <dsg123456789@gmail.com>",
+  "Tyler Neely <t@jujit.su>",
+  "David Greenberg <dsg123456789@gmail.com>",
 ]
 repository = "https://github.com/rust-rocksdb/rust-rocksdb"
 license = "Apache-2.0"
@@ -40,7 +40,7 @@ raw-ptr = []
 [dependencies]
 libc = "0.2"
 librocksdb-sys = { path = "librocksdb-sys", version = "0.18.0", default-features = false, features = [
-    "static",
+  "static",
 ] }
 serde = { version = "1", features = ["derive"], optional = true }
 

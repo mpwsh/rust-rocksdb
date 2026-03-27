@@ -1456,6 +1456,35 @@ impl<T: ThreadMode, D: DBInner> DBCommon<T, D> {
         }
         Ok(cf_handle)
     }
+    fn create_inner_cf_handle_with_ttl(
+        &self,
+        name: impl CStrLike,
+        opts: &Options,
+        ttl: std::time::Duration,
+    ) -> Result<*mut ffi::rocksdb_column_family_handle_t, Error> {
+        let cf_name = name.bake().map_err(|err| {
+            Error::new(format!(
+                "Failed to convert path to CString when creating cf: {err}"
+            ))
+        })?;
+        let mut err: *mut ::libc::c_char = ::std::ptr::null_mut();
+        let cf_handle = unsafe {
+            ffi::rocksdb_create_column_family_with_ttl(
+                self.inner.inner(),
+                opts.inner,
+                cf_name.as_ptr(),
+                ttl.as_secs() as libc::c_int,
+                &mut err,
+            )
+        };
+        if !err.is_null() {
+            if !cf_handle.is_null() {
+                unsafe { ffi::rocksdb_column_family_handle_destroy(cf_handle) };
+            }
+            return Err(convert_rocksdb_error(err));
+        }
+        Ok(cf_handle)
+    }
 
     pub fn iterator<'a: 'b, 'b>(
         &'a self,
@@ -2625,6 +2654,18 @@ impl<I: DBInner> DBCommon<SingleThreaded, I> {
             .insert(name.as_ref().to_string(), ColumnFamily { inner });
         Ok(())
     }
+    pub fn create_cf_with_ttl<N: AsRef<str>>(
+        &mut self,
+        name: N,
+        opts: &Options,
+        ttl: std::time::Duration,
+    ) -> Result<(), Error> {
+        let inner = self.create_inner_cf_handle_with_ttl(name.as_ref(), opts, ttl)?;
+        self.cfs
+            .cfs
+            .insert(name.as_ref().to_string(), ColumnFamily { inner });
+        Ok(())
+    }
 
     /// Drops the column family with the given name
     pub fn drop_cf(&mut self, name: &str) -> Result<(), Error> {
@@ -2648,6 +2689,20 @@ impl<I: DBInner> DBCommon<MultiThreaded, I> {
         // another caller who observed the handle as missing.
         let mut cfs = self.cfs.cfs.write().unwrap();
         let inner = self.create_inner_cf_handle(name.as_ref(), opts)?;
+        cfs.insert(
+            name.as_ref().to_string(),
+            Arc::new(UnboundColumnFamily { inner }),
+        );
+        Ok(())
+    }
+    pub fn create_cf_with_ttl<N: AsRef<str>>(
+        &self,
+        name: N,
+        opts: &Options,
+        ttl: std::time::Duration,
+    ) -> Result<(), Error> {
+        let mut cfs = self.cfs.cfs.write().unwrap();
+        let inner = self.create_inner_cf_handle_with_ttl(name.as_ref(), opts, ttl)?;
         cfs.insert(
             name.as_ref().to_string(),
             Arc::new(UnboundColumnFamily { inner }),
